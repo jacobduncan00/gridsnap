@@ -51,8 +51,16 @@ git clone https://github.com/jacobduncan00/gridsnap.git
 cd gridsnap
 
 scripts/setup-signing.sh        # one-time, recommended (see below)
-scripts/build-app.sh --install  # builds, copies to /Applications, and launches
+scripts/make-dmg.sh             # builds build/GridSnap.dmg
 ```
+
+Open `build/GridSnap.dmg` and drag **GridSnap** onto **Applications**, the standard macOS way:
+
+<div align="center">
+<img src="docs/assets/dmg.png" alt="The GridSnap installer window: drag the app onto the Applications folder" width="560" />
+</div>
+
+Prefer one step? `scripts/build-app.sh --install` builds the app, copies it to `/Applications`, and launches it.
 
 The first launch asks for **Accessibility** access
 (System Settings → Privacy & Security → Accessibility). GridSnap needs it to move other apps' windows.
@@ -62,6 +70,10 @@ The first launch asks for **Accessibility** access
 > `~/.gridsnap` (not your login keychain), so rebuilds keep the same code identity and macOS keeps your
 > Accessibility grant. Without it, builds are ad-hoc signed and the grant resets on every rebuild.
 > Undo it any time with `rm -rf ~/.gridsnap`.
+
+> [!NOTE]
+> The DMG is signed with your local identity, not an Apple Developer ID, so it isn't notarized. If you copy
+> it to another Mac, macOS will block the first launch; right-click the app and choose **Open** to allow it.
 
 ## Usage
 
@@ -108,6 +120,7 @@ Need a custom layout? Add a shortcut, draw the area on a grid, and record a key.
 swift build               # debug build
 swift test                # grid math and settings unit tests
 scripts/build-app.sh      # release build into build/GridSnap.app
+scripts/make-dmg.sh       # installer disk image (build/GridSnap.dmg)
 ```
 
 Windows are moved through the Accessibility API, and global hotkeys use Carbon `RegisterEventHotKey`, which
@@ -126,7 +139,7 @@ Sources/
     ├── HotKeyCenter       global hotkey registration
     └── PreferencesView    SwiftUI settings
 Tests/GridSnapCoreTests/   unit tests for GridSnapCore
-scripts/                   build-app.sh, setup-signing.sh, make-icon.swift
+scripts/                   build-app.sh, make-dmg.sh, setup-signing.sh, make-icon.swift
 ```
 
 ## Acknowledgements
