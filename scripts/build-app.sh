@@ -22,8 +22,15 @@ if [[ -z "${SIGN_IDENTITY:-}" ]]; then
 fi
 
 cd "$ROOT"
-swift build -c release
-BIN="$(swift build -c release --show-bin-path)/GridSnap"
+# Version comes from the VERSION file (override with VERSION=x.y.z); the build number is the commit count.
+VERSION="${VERSION:-$(tr -d '[:space:]' < "$ROOT/VERSION")}"
+BUILD_NUMBER="${BUILD_NUMBER:-$(git -C "$ROOT" rev-list --count HEAD 2>/dev/null || echo 1)}"
+
+# UNIVERSAL=1 builds for both Apple silicon and Intel (used for releases).
+SWIFT_ARGS=(-c release)
+[[ "${UNIVERSAL:-0}" == "1" ]] && SWIFT_ARGS+=(--arch arm64 --arch x86_64)
+swift build "${SWIFT_ARGS[@]}"
+BIN="$(swift build "${SWIFT_ARGS[@]}" --show-bin-path)/GridSnap"
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
@@ -47,8 +54,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleExecutable</key><string>GridSnap</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>1.0</string>
-  <key>CFBundleVersion</key><string>1</string>
+  <key>CFBundleShortVersionString</key><string>${VERSION}</string>
+  <key>CFBundleVersion</key><string>${BUILD_NUMBER}</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>LSUIElement</key><true/>
   <key>NSHighResolutionCapable</key><true/>
@@ -58,7 +65,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 PLIST
 
 codesign --force --deep ${KC_ARGS[@]+"${KC_ARGS[@]}"} --sign "$SIGN_IDENTITY" --identifier "$BUNDLE_ID" "$APP"
-echo "Built $APP"
+echo "Built $APP (version $VERSION, build $BUILD_NUMBER)"
 
 if [[ "${1:-}" == "--install" ]]; then
   pkill -x GridSnap 2>/dev/null || true

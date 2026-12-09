@@ -44,7 +44,17 @@ layouts you use all the time (halves, thirds, quarters, maximize).
 
 ## Install
 
-GridSnap is built from source. You need macOS 14+ and the Xcode command-line tools (`xcode-select --install`).
+### Download
+
+Grab the latest `GridSnap-x.y.z.dmg` from the [Releases page](https://github.com/jacobduncan00/gridsnap/releases/latest)
+(universal: Apple silicon and Intel), open it, and drag **GridSnap** onto **Applications**.
+
+The app isn't notarized, so macOS blocks the first launch: right-click **GridSnap** and choose **Open**, or run
+`xattr -dr com.apple.quarantine /Applications/GridSnap.app`. Each release also ships a `.sha256` checksum.
+
+### Build from source
+
+You can also build it yourself. You need macOS 14+ and the Xcode command-line tools (`xcode-select --install`).
 
 ```bash
 git clone https://github.com/jacobduncan00/gridsnap.git
@@ -74,6 +84,17 @@ The first launch asks for **Accessibility** access
 > [!NOTE]
 > The DMG is signed with your local identity, not an Apple Developer ID, so it isn't notarized. If you copy
 > it to another Mac, macOS will block the first launch; right-click the app and choose **Open** to allow it.
+
+## Releasing
+
+Versions follow [semver](https://semver.org) and live in the `VERSION` file. To publish a release:
+
+```bash
+scripts/release.sh 1.1.0        # runs tests, bumps VERSION, commits, tags v1.1.0, pushes
+```
+
+Pushing the tag triggers the **Release** workflow, which builds a universal DMG and attaches it (plus a
+checksum) to a new GitHub Release with auto-generated notes.
 
 ## Usage
 

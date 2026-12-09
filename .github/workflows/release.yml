@@ -1,0 +1,40 @@
+name: Release
+
+# Runs when a version tag (vX.Y.Z) is pushed; scripts/release.sh creates and pushes the tag.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check tag matches VERSION
+        run: |
+          [[ "${GITHUB_REF_NAME#v}" == "$(tr -d '[:space:]' < VERSION)" ]] \
+            || { echo "tag $GITHUB_REF_NAME does not match VERSION file"; exit 1; }
+
+      - run: swift test
+
+      - name: Build universal DMG
+        run: UNIVERSAL=1 scripts/make-dmg.sh
+
+      - name: Name and checksum the asset
+        run: |
+          cp build/GridSnap.dmg "build/GridSnap-${GITHUB_REF_NAME#v}.dmg"
+          cd build && shasum -a 256 "GridSnap-${GITHUB_REF_NAME#v}.dmg" > "GridSnap-${GITHUB_REF_NAME#v}.dmg.sha256"
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            --title "GridSnap ${GITHUB_REF_NAME#v}" \
+            --generate-notes \
+            "build/GridSnap-${GITHUB_REF_NAME#v}.dmg" \
+            "build/GridSnap-${GITHUB_REF_NAME#v}.dmg.sha256"

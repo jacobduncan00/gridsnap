@@ -42,7 +42,8 @@ trap 'hdiutil detach "$DEVICE" -force >/dev/null 2>&1 || true' EXIT
 if command -v SetFile >/dev/null; then SetFile -a C "/Volumes/$VOL"; fi
 
 # Let Finder apply the layout, which it persists to the volume's .DS_Store.
-osascript <<OSA
+# (A failure here, e.g. no GUI session, only costs the pretty layout; the DMG still works.)
+osascript <<OSA || echo "warning: Finder layout failed; building a plain DMG" >&2
 tell application "Finder"
   tell disk "$VOL"
     open
