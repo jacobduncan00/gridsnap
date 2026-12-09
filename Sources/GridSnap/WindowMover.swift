@@ -31,20 +31,73 @@ enum WindowMover {
 
     /// The focused window of whichever app is frontmost (never ourselves).
     static func frontmostTarget() -> TargetWindow? {
-        guard let app = NSWorkspace.shared.frontmostApplication,
-              app.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return nil }
-        let axApp = AXUIElementCreateApplication(app.processIdentifier)
+        let ownPID = ProcessInfo.processInfo.processIdentifier
+        guard let front = NSWorkspace.shared.frontmostApplication, front.processIdentifier != ownPID else { return nil }
+
+        // Some apps (Discord after a self-update/relaunch, for one) are reported by NSWorkspace with a
+        // bogus pid (-1), which makes every AX call fail. Fall back to whoever owns the topmost window.
+        var pid = front.processIdentifier
+        var name = front.localizedName
+        var icon = front.icon
+        if pid <= 0 {
+            guard let owner = topWindowOwner(excluding: ownPID) else { return nil }
+            pid = owner.pid
+            let running = NSRunningApplication(processIdentifier: pid)
+            name = running?.localizedName ?? owner.name ?? name
+            icon = running?.icon ?? icon
+        }
+
+        let axApp = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(axApp, 0.75)
-        for attr in [kAXFocusedWindowAttribute, kAXMainWindowAttribute] {
-            var value: CFTypeRef?
-            if AXUIElementCopyAttributeValue(axApp, attr as CFString, &value) == .success,
-               let value, CFGetTypeID(value) == AXUIElementGetTypeID() {
-                let element = value as! AXUIElement
-                return TargetWindow(pid: app.processIdentifier, element: element,
-                                    appName: app.localizedName ?? "Window", icon: app.icon)
+
+        var element = findWindow(in: axApp)
+        if element == nil {
+            // Electron / Chromium apps (Discord, Slack, VS Code…) don't build their accessibility tree
+            // until an assistive client asks for it. Flip the switch and give them a moment to react.
+            AXUIElementSetAttributeValue(axApp, "AXManualAccessibility" as CFString, kCFBooleanTrue)
+            for _ in 0..<5 {
+                Thread.sleep(forTimeInterval: 0.05)
+                if let found = findWindow(in: axApp) { element = found; break }
             }
         }
+        guard let element else { return nil }
+        return TargetWindow(pid: pid, element: element, appName: name ?? "Window", icon: icon)
+    }
+
+    /// Owner of the frontmost ordinary on-screen window that isn't ours.
+    private static func topWindowOwner(excluding ownPID: pid_t) -> (pid: pid_t, name: String?)? {
+        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
+                as? [[String: Any]] else { return nil }
+        for w in list {
+            guard (w[kCGWindowLayer as String] as? Int) == 0,
+                  (w[kCGWindowAlpha as String] as? Double ?? 1) > 0,
+                  let pid = w[kCGWindowOwnerPID as String] as? Int, pid_t(pid) != ownPID,
+                  let b = w[kCGWindowBounds as String] as? [String: CGFloat],
+                  (b["Width"] ?? 0) > 50, (b["Height"] ?? 0) > 50 else { continue }
+            return (pid_t(pid), w[kCGWindowOwnerName as String] as? String)
+        }
         return nil
+    }
+
+    private static func element(_ el: AXUIElement, _ attr: String) -> AXUIElement? {
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(el, attr as CFString, &value) == .success,
+              let value, CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
+        return (value as! AXUIElement)
+    }
+
+    /// Focused window → main window → first visible window in the app's window list.
+    private static func findWindow(in axApp: AXUIElement) -> AXUIElement? {
+        if let w = element(axApp, kAXFocusedWindowAttribute) { return w }
+        if let w = element(axApp, kAXMainWindowAttribute) { return w }
+
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(axApp, kAXWindowsAttribute as CFString, &value) == .success,
+              let windows = value as? [AXUIElement] else { return nil }
+        // Electron windows sometimes report AXMinimized even when visible, so prefer non-minimized
+        // windows but fall back to any window that has a frame.
+        let usable = windows.filter { frame(of: $0) != nil }
+        return usable.first { bool($0, kAXMinimizedAttribute) != true } ?? usable.first
     }
 
     // MARK: Reading / writing attributes
