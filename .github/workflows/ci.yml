@@ -10,5 +10,13 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
+      - name: Select newest Xcode (needs the macOS 26 SDK)
+        run: |
+          XCODE="$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
+          echo "Using $XCODE"
+          sudo xcode-select -s "$XCODE"
+          xcrun --show-sdk-version
+          swift --version
+
       - run: swift build
       - run: swift test
